@@ -1,0 +1,6 @@
+<<<<<<< MINE (Local Working Copy - .mine)
+Line 1: LOCAL edited this line!
+=======
+Line 1: SERVER edited this line!
+>>>>>>> THEIRS (Server Repository)
+Line 2: Common base content

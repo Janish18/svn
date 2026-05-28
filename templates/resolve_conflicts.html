@@ -1,0 +1,236 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="repo-header glass-panel">
+    <div class="repo-title">
+        <h1>Resolve Conflicts</h1>
+        <p class="text-muted">Repository: {{ repo.repo_name }} | Path: {{ repo.repo_path }}</p>
+    </div>
+</div>
+
+<div class="glass-panel" style="margin-top:20px; padding: 25px;">
+    <div class="wizard-split-layout" style="display: grid; grid-template-columns: 360px 1fr; gap: 25px; min-height: 500px;">
+        
+        <!-- Left Side: List of files and resolution selection -->
+        <div style="display: flex; flex-direction: column; justify-content: space-between; border-right: 1px solid var(--border); padding-right: 20px;">
+            <div>
+                <h3 style="margin-top:0; margin-bottom:10px; color:var(--accent-red);">Conflicting Files</h3>
+                <p class="text-muted text-small" style="margin-bottom: 20px;">
+                    Select a file to compare versions and choose how to resolve the conflict:
+                </p>
+                
+                <div class="conflict-files-list" style="display: flex; flex-direction: column; gap: 12px; margin-bottom: 25px;">
+                    {% for file in conflicts %}
+                    {% set idx = loop.index0 %}
+                    <div class="conflict-file-card" id="card_{{ idx }}" onclick="selectFile('{{ file }}', {{ idx }})" style="padding: 15px; background: rgba(255,255,255,0.03); border: 1px solid var(--border); border-radius: 6px; cursor: pointer; transition: all 0.2s;">
+                        <div style="font-weight: 600; color: #fff; margin-bottom: 10px; word-break: break-all;">{{ file }}</div>
+                        <div class="resolution-options" style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: #ccc;" onclick="event.stopPropagation();">
+                            <label style="display: flex; align-items: center; gap: 6px; cursor: pointer; margin-bottom:0;">
+                                <input type="radio" name="res_{{ idx }}" value="mine" checked onchange="updateResolution('{{ file }}', 'mine')"> Keep Mine (Local)
+                            </label>
+                            <label style="display: flex; align-items: center; gap: 6px; cursor: pointer; margin-bottom:0;">
+                                <input type="radio" name="res_{{ idx }}" value="theirs" onchange="updateResolution('{{ file }}', 'theirs')"> Accept Theirs (Incoming)
+                            </label>
+                            <label style="display: flex; align-items: center; gap: 6px; cursor: pointer; margin-bottom:0;">
+                                <input type="radio" name="res_{{ idx }}" value="merge" onchange="updateResolution('{{ file }}', 'merge')"> Merge (Conflict Markers)
+                            </label>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+            
+            <div style="margin-top: 20px;">
+                <button class="btn btn-action" onclick="submitResolvePull()" style="width: 100%; padding: 12px 20px; font-size:15px; font-weight:600; background: linear-gradient(135deg, var(--accent-red), #ff7b7b); border: none; cursor: pointer;">
+                    APPLY RESOLUTIONS & PULL
+                </button>
+                <a href="{{ url_for('repository', repo_id=repo.id) }}" class="btn btn-secondary" style="display:block; text-align:center; width:100%; margin-top:10px; text-decoration:none; box-sizing:border-box;">
+                    Cancel
+                </a>
+            </div>
+        </div>
+        
+        <!-- Right Side: Live Diff / Comparison View -->
+        <div style="display: flex; flex-direction: column; height: 100%;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px;">
+                <div class="diff-tabs" style="display: flex; gap: 10px;">
+                    <button class="tab-btn active" id="btn-tab-diff" onclick="switchTab('diff')" style="padding: 8px 16px; background: rgba(255,255,255,0.08); border: 1px solid var(--border); border-radius: 4px; color: #fff; font-weight: 500; cursor: pointer; transition: all 0.2s;">Comparison Diff</button>
+                    <button class="tab-btn" id="btn-tab-editor" onclick="switchTab('editor')" style="padding: 8px 16px; background: transparent; border: 1px solid transparent; border-radius: 4px; color: var(--text-muted); font-weight: 500; cursor: pointer; transition: all 0.2s;">Inline Editor</button>
+                </div>
+                <span id="selected-file-title" class="text-muted" style="font-weight:600; font-family:monospace;">No file selected</span>
+            </div>
+            
+            <!-- Comparison Diff Viewer -->
+            <div id="resolve-diff-viewer" class="tab-content" style="flex-grow: 1; overflow: auto; background: rgba(0,0,0,0.4); border-radius: 6px; padding: 15px; border: 1px solid var(--border); min-height: 450px;">
+                <div class="text-muted" style="text-align: center; margin-top: 150px;">
+                    Select a conflicting file from the left to compare the Local (Mine) and Server (Theirs) versions.
+                </div>
+            </div>
+            
+            <!-- Inline Editor View -->
+            <div id="resolve-editor-view" class="tab-content" style="display: none; flex-grow: 1; flex-direction: column; gap: 15px; min-height: 450px; height: 100%;">
+                <div style="display: flex; gap: 10px;">
+                    <button class="btn btn-secondary" onclick="loadIntoEditor('mine')" style="padding: 6px 12px; background: rgba(52, 211, 153, 0.1); border: 1px solid #10b981; color: #34d399; font-size: 13px; font-weight: 600; cursor: pointer; border-radius: 4px;">Load Mine (Local)</button>
+                    <button class="btn btn-secondary" onclick="loadIntoEditor('theirs')" style="padding: 6px 12px; background: rgba(248, 113, 113, 0.1); border: 1px solid #ef4444; color: #f87171; font-size: 13px; font-weight: 600; cursor: pointer; border-radius: 4px;">Load Theirs (Server)</button>
+                    <button class="btn btn-secondary" onclick="loadIntoEditor('merged')" style="padding: 6px 12px; background: rgba(251, 191, 36, 0.1); border: 1px solid #f59e0b; color: #fbbf24; font-size: 13px; font-weight: 600; cursor: pointer; border-radius: 4px;">Load Merged (Markers)</button>
+                </div>
+                <textarea id="conflict-code-editor" style="width: 100%; flex-grow: 1; min-height: 400px; background: #0f172a; color: #e2e8f0; border: 1px solid var(--border); border-radius: 6px; padding: 15px; font-family: 'Courier New', Courier, monospace; font-size: 0.95rem; resize: vertical; outline: none; line-height: 1.5; box-sizing: border-box;" placeholder="Load a file to edit and resolve..."></textarea>
+                <div style="display: flex; justify-content: flex-end; gap: 10px;">
+                    <button class="btn btn-action" onclick="approveAndSaveResolution()" style="padding: 10px 20px; font-weight: 600; background: #10b981; border: none; cursor: pointer;">
+                        APPROVE & SAVE RESOLUTION
+                    </button>
+                </div>
+            </div>
+        </div>
+        
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    const repoId = {{ repo.id }};
+    const conflicts = {{ conflicts | tojson }};
+    const resolutions = {};
+    let selectedFile = null;
+    
+    let currentRawContent = "";
+    let currentMineContent = "";
+    let currentTheirsContent = "";
+    
+    // Initialize resolutions with default 'mine'
+    conflicts.forEach(file => {
+        resolutions[file] = 'mine';
+    });
+    
+    function switchTab(tab) {
+        $('.tab-btn').removeClass('active').css('background', 'transparent').css('color', 'var(--text-muted)');
+        $('.tab-content').hide();
+        
+        if (tab === 'diff') {
+            $('#btn-tab-diff').addClass('active').css('background', 'rgba(255,255,255,0.08)').css('color', '#fff');
+            $('#resolve-diff-viewer').show();
+        } else if (tab === 'editor') {
+            $('#btn-tab-editor').addClass('active').css('background', 'rgba(255,255,255,0.08)').css('color', '#fff');
+            $('#resolve-editor-view').css('display', 'flex');
+        }
+    }
+    
+    function loadIntoEditor(type) {
+        if (type === 'mine') {
+            $('#conflict-code-editor').val(currentMineContent);
+        } else if (type === 'theirs') {
+            $('#conflict-code-editor').val(currentTheirsContent);
+        } else if (type === 'merged') {
+            $('#conflict-code-editor').val(currentRawContent);
+        }
+    }
+    
+    function selectFile(file, idx) {
+        selectedFile = file;
+        $('#selected-file-title').text(file);
+        
+        // Highlight card
+        $('.conflict-file-card').css('background', 'rgba(255,255,255,0.03)').css('border-color', 'var(--border)');
+        $(`#card_${idx}`).css('background', 'rgba(255,100,100,0.05)').css('border-color', 'var(--accent-red)');
+        
+        // Load diff content
+        $('#resolve-diff-viewer').html('<div class="text-muted" style="text-align:center; margin-top:150px;">Loading comparison...</div>');
+        $('#conflict-code-editor').val('Loading raw file content...');
+        
+        $.get('{{ url_for("pending_diff") }}', {repo_id: repoId, file: file, status: 'Modified'}, function(res) {
+            if(res.success) {
+                $('#resolve-diff-viewer').html(res.diff);
+                currentRawContent = res.raw_conflict_content;
+                currentMineContent = res.mine_content;
+                currentTheirsContent = res.theirs_content;
+                $('#conflict-code-editor').val(res.raw_conflict_content);
+            } else {
+                $('#resolve-diff-viewer').html('<div class="text-danger" style="text-align:center; margin-top:150px;">Error loading comparison: ' + res.message + '</div>');
+                $('#conflict-code-editor').val('Failed to load file content.');
+            }
+        });
+    }
+    
+    function updateResolution(file, choice) {
+        resolutions[file] = choice;
+    }
+    
+    function approveAndSaveResolution() {
+        if (!selectedFile) {
+            showToast("No file selected", "error");
+            return;
+        }
+        
+        const content = $('#conflict-code-editor').val();
+        showLoader("Saving resolution...");
+        
+        $.ajax({
+            url: '{{ url_for("save_resolved_file") }}',
+            type: 'POST',
+            contentType: 'application/json',
+            data: JSON.stringify({
+                repo_id: repoId,
+                file: selectedFile,
+                content: content
+            }),
+            success: function(res) {
+                hideLoader();
+                if (res.success) {
+                    showToast(res.message, "success");
+                    if (res.all_resolved) {
+                        setTimeout(() => {
+                            window.location.href = '{{ url_for("repository", repo_id=repo.id) }}';
+                        }, 1500);
+                    } else {
+                        setTimeout(() => {
+                            window.location.reload();
+                        }, 1000);
+                    }
+                } else {
+                    showToast(res.message, "error");
+                }
+            },
+            error: function() {
+                hideLoader();
+                showToast("Failed to save resolution. Please try again.", "error");
+            }
+        });
+    }
+    
+    function submitResolvePull() {
+        showLoader("Applying resolutions and updating repository...");
+        $.ajax({
+            url: '{{ url_for("pull") }}',
+            type: 'POST',
+            contentType: 'application/json',
+            data: JSON.stringify({
+                repo_id: repoId,
+                resolutions: resolutions
+            }),
+            success: function(res) {
+                hideLoader();
+                if(res.success) {
+                    showToast(res.message, "success");
+                    setTimeout(() => {
+                        window.location.href = '{{ url_for("repository", repo_id=repo.id) }}';
+                    }, 1500);
+                } else {
+                    showToast(res.message, "error");
+                }
+            },
+            error: function() {
+                hideLoader();
+                showToast("Request failed. Please try again.", "error");
+            }
+        });
+    }
+    
+    // Auto select first file on load
+    $(document).ready(function() {
+        if(conflicts.length > 0) {
+            selectFile(conflicts[0], 0);
+        }
+    });
+</script>
+{% endblock %}

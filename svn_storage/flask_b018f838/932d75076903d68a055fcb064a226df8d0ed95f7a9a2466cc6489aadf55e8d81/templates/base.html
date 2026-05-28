@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SVN Desktop</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+</head>
+<body class="dark-mode">
+    <div id="toast-container"></div>
+    
+    {% if session.get('user_id') %}
+    <div class="sidebar">
+        <div class="sidebar-header">
+            <h2>SVN Client</h2>
+            <div class="user-badge">{{ session.get('username')[0] | upper }}</div>
+        </div>
+        <ul class="nav-menu">
+            <li><a href="{{ url_for('dashboard') }}" class="nav-link">Dashboard</a></li>
+            <!-- Repository links will go here -->
+            <li class="logout-link"><a href="{{ url_for('logout') }}" class="nav-link text-danger">Logout</a></li>
+        </ul>
+    </div>
+    {% endif %}
+
+    <div class="main-content {% if not session.get('user_id') %}full-width{% endif %}">
+        {% block content %}{% endblock %}
+    </div>
+
+    <!-- Modals -->
+    <div id="loader-overlay" class="loader-overlay" style="display: none;">
+        <div class="spinner"></div>
+        <p id="loader-text">Processing...</p>
+        <div class="progress-bar-container" style="display: none;">
+            <div class="progress-bar" id="loader-progress"></div>
+        </div>
+    </div>
+
+    <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+    {% block scripts %}{% endblock %}
+</body>
+</html>

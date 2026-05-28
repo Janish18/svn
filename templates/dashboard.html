@@ -1,0 +1,167 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="page-header">
+    <h1>Dashboard</h1>
+    <div style="display:flex; gap:10px; align-items:center;">
+        <div class="search-box" style="position:relative; display:flex; align-items:center; background:rgba(15,23,42,0.6); border:1px solid var(--border); border-radius:8px; padding:0 4px 0 12px; transition:border-color 0.3s;">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--text-muted)" stroke-width="2" style="flex-shrink:0">
+                <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+            </svg>
+            <input type="text" id="search-repo-name" placeholder="Search repository..." autocomplete="off" style="background:transparent; border:none; color:var(--text-main); padding:9px 10px; width:180px; font-family:inherit; font-size:0.85rem; outline:none;">
+            <button onclick="goToRepo()" style="background:var(--primary); border:none; border-radius:6px; padding:6px 10px; cursor:pointer; display:flex; align-items:center; transition:background 0.2s;" title="Go to repository">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+            </button>
+            <ul id="search-suggestions" style="display:none; position:absolute; top:100%; left:0; right:0; margin-top:4px; background:rgba(30,41,59,0.97); border:1px solid var(--border); border-radius:8px; list-style:none; padding:4px 0; max-height:200px; overflow-y:auto; z-index:100; backdrop-filter:blur(10px); box-shadow:0 8px 24px rgba(0,0,0,0.4);"></ul>
+        </div>
+        <button class="btn btn-primary" onclick="openCreateRepoModal()">+ Create Repository</button>
+    </div>
+</div>
+
+<div class="repo-grid">
+    {% for repo in repos %}
+    <div class="repo-card glass-panel" onclick="window.location.href='{{ url_for('repository', repo_id=repo.id) }}'">
+        <div class="repo-icon">📂</div>
+        <div class="repo-info">
+            <h3>{{ repo.repo_name }}</h3>
+            <p class="path text-muted">{{ repo.repo_path }}</p>
+            <p class="date text-small">Created: {{ repo.created_at.strftime('%Y-%m-%d') }}</p>
+        </div>
+    </div>
+    {% else %}
+    <div class="empty-state">
+        <div class="icon">📭</div>
+        <h2>No Repositories Found</h2>
+        <p>Create your first repository to get started.</p>
+    </div>
+    {% endfor %}
+</div>
+
+<!-- Create Repo Modal -->
+<div id="createRepoModal" class="modal">
+    <div class="modal-content glass-panel">
+        <div class="modal-header">
+            <h2>Initialize Repository</h2>
+            <span class="close" onclick="closeCreateRepoModal()">&times;</span>
+        </div>
+        <div class="modal-body">
+            <form id="createRepoForm">
+                <div class="form-group">
+                    <label>Repository Name</label>
+                    <input type="text" name="repo_name" id="repo_name" required>
+                </div>
+                <div class="form-group">
+                    <label>Local Project Folder (Absolute Path)</label>
+                    <input type="text" name="repo_path" id="repo_path" required placeholder="e.g. C:\Projects\MyApp">
+                    <small class="text-muted">This is the working directory where your source code lives.</small>
+                </div>
+                <button type="button" class="btn btn-primary" onclick="submitCreateRepo()">Initialize
+                    Repository</button>
+            </form>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+    const repoList = [
+        {% for r in all_repos %}
+        { id: {{ r.id }}, name: {{ r.repo_name|tojson }} }{% if not loop.last %},{% endif %}
+        {% endfor %}
+    ];
+
+    function goToRepo() {
+        const query = document.getElementById('search-repo-name').value.trim().toLowerCase();
+        if (!query) { showToast('Please type a repository name', 'error'); return; }
+        const match = repoList.find(r => r.name.toLowerCase() === query);
+        if (match) {
+            window.location.href = '/repository/' + match.id;
+        } else {
+            showToast('No repository found with that name', 'error');
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', function() {
+        const input = document.getElementById('search-repo-name');
+        const suggestions = document.getElementById('search-suggestions');
+        let activeIdx = -1;
+
+        input.addEventListener('input', function() {
+            const q = this.value.trim().toLowerCase();
+            suggestions.innerHTML = '';
+            activeIdx = -1;
+            if (!q) { suggestions.style.display = 'none'; return; }
+            const matches = repoList.filter(r => r.name.toLowerCase().includes(q));
+            if (matches.length === 0) { suggestions.style.display = 'none'; return; }
+            matches.forEach(r => {
+                const li = document.createElement('li');
+                li.textContent = r.name;
+                li.style.cssText = 'padding:8px 14px; cursor:pointer; font-size:0.85rem; color:#e2e8f0; transition:background 0.15s;';
+                li.addEventListener('mouseenter', () => li.style.background = 'rgba(59,130,246,0.15)');
+                li.addEventListener('mouseleave', () => li.style.background = 'transparent');
+                li.addEventListener('click', () => { window.location.href = '/repository/' + r.id; });
+                suggestions.appendChild(li);
+            });
+            suggestions.style.display = 'block';
+        });
+
+        input.addEventListener('keydown', function(e) {
+            const items = suggestions.querySelectorAll('li');
+            if (e.key === 'ArrowDown') {
+                e.preventDefault(); activeIdx = Math.min(activeIdx + 1, items.length - 1);
+                items.forEach((li, i) => li.style.background = i === activeIdx ? 'rgba(59,130,246,0.15)' : 'transparent');
+            } else if (e.key === 'ArrowUp') {
+                e.preventDefault(); activeIdx = Math.max(activeIdx - 1, 0);
+                items.forEach((li, i) => li.style.background = i === activeIdx ? 'rgba(59,130,246,0.15)' : 'transparent');
+            } else if (e.key === 'Enter') {
+                e.preventDefault();
+                if (activeIdx >= 0 && items[activeIdx]) { items[activeIdx].click(); }
+                else { goToRepo(); }
+            }
+        });
+
+        document.addEventListener('click', function(e) {
+            if (!e.target.closest('.search-box')) suggestions.style.display = 'none';
+        });
+    });
+
+    function openCreateRepoModal() {
+        $('#createRepoModal').fadeIn();
+    }
+    function closeCreateRepoModal() {
+        $('#createRepoModal').fadeOut();
+    }
+
+    function submitCreateRepo() {
+        const name = $('#repo_name').val();
+        const path = $('#repo_path').val();
+        if (!name || !path) {
+            showToast('Please fill all fields', 'error');
+            return;
+        }
+
+        showLoader('Initializing repository metadata...');
+
+        $.ajax({
+            url: '{{ url_for("create_repository") }}',
+            method: 'POST',
+            data: { repo_name: name, repo_path: path },
+            success: function (res) {
+                hideLoader();
+                if (res.success) {
+                    showToast('Repository created successfully', 'success');
+                    setTimeout(() => window.location.reload(), 1000);
+                } else {
+                    showToast(res.message, 'error');
+                }
+            },
+            error: function () {
+                hideLoader();
+                showToast('An error occurred.', 'error');
+            }
+        });
+    }
+</script>
+{% endblock %}

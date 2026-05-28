@@ -1,0 +1,22 @@
+Hello SVN Revision 1
+
+<<<<<<< mine as my code
+
+=======
+>>>>>>> their as server code
+Line 2
+<<<<<<< mine as my code
+
+=======
+>>>>>>> their as server code
+
+Line 3 (Modified)
+
+
+<<<<<<< mine as my code
+
+
+This line is only on the dev branch.
+=======
+This line was added on main later.
+>>>>>>> their as server code

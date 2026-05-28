@@ -1,0 +1,4 @@
+Hello SVN Revision 1
+Line 2
+Line 3 (Modified)
+Line 4 (Clean change)

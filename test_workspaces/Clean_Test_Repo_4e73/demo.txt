@@ -1,0 +1,6 @@
+<<<<<<< .mine
+Line 1: LOCAL edited this line!
+=======
+Line 1: SERVER edited this line!
+>>>>>>> .r2
+Line 2: Common base content

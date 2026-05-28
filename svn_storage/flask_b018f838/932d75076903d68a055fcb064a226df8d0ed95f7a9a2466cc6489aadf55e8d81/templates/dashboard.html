@@ -1,0 +1,93 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="page-header">
+    <h1>Dashboard</h1>
+    <button class="btn btn-primary" onclick="openCreateRepoModal()">+ Create Repository</button>
+</div>
+
+<div class="repo-grid">
+    {% for repo in repos %}
+    <div class="repo-card glass-panel" onclick="window.location.href='{{ url_for('repository', repo_id=repo.id) }}'">
+        <div class="repo-icon">📂</div>
+        <div class="repo-info">
+            <h3>{{ repo.repo_name }}</h3>
+            <p class="path text-muted">{{ repo.repo_path }}</p>
+            <p class="date text-small">Created: {{ repo.created_at.strftime('%Y-%m-%d') }}</p>
+        </div>
+    </div>
+    {% else %}
+    <div class="empty-state">
+        <div class="icon">📭</div>
+        <h2>No Repositories Found</h2>
+        <p>Create your first repository to get started.</p>
+    </div>
+    {% endfor %}
+</div>
+
+<!-- Create Repo Modal -->
+<div id="createRepoModal" class="modal">
+    <div class="modal-content glass-panel">
+        <div class="modal-header">
+            <h2>Initialize Repository</h2>
+            <span class="close" onclick="closeCreateRepoModal()">&times;</span>
+        </div>
+        <div class="modal-body">
+            <form id="createRepoForm">
+                <div class="form-group">
+                    <label>Repository Name</label>
+                    <input type="text" name="repo_name" id="repo_name" required>
+                </div>
+                <div class="form-group">
+                    <label>Local Project Folder (Absolute Path)</label>
+                    <input type="text" name="repo_path" id="repo_path" required placeholder="e.g. C:\Projects\MyApp">
+                    <small class="text-muted">This is the working directory where your source code lives.</small>
+                </div>
+                <button type="button" class="btn btn-primary" onclick="submitCreateRepo()">Initialize Repository</button>
+            </form>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+function openCreateRepoModal() {
+    $('#createRepoModal').fadeIn();
+}
+function closeCreateRepoModal() {
+    $('#createRepoModal').fadeOut();
+}
+
+function submitCreateRepo() {
+    const name = $('#repo_name').val();
+    const path = $('#repo_path').val();
+    if(!name || !path) {
+        showToast('Please fill all fields', 'error');
+        return;
+    }
+    
+    showLoader('Initializing repository metadata...');
+    
+    $.ajax({
+        url: '{{ url_for("create_repository") }}',
+        method: 'POST',
+        data: { repo_name: name, repo_path: path },
+        success: function(res) {
+            hideLoader();
+            if(res.success) {
+                showToast('Repository created successfully', 'success');
+                setTimeout(() => window.location.reload(), 1000);
+            } else {
+                showToast(res.message, 'error');
+            }
+        },
+        error: function() {
+            hideLoader();
+            showToast('An error occurred.', 'error');
+        }
+    });
+}
+</script>
+{% endblock %}

@@ -1,0 +1,2 @@
+Line 1: Original base content
+Line 2: SERVER edited this line!

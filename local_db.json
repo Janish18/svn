@@ -1,0 +1,115 @@
+{
+    "users": [
+        {
+            "id": 1,
+            "username": "offline_user",
+            "password_hash": "hashed_pwd"
+        },
+        {
+            "id": 2,
+            "username": "test_user",
+            "password_hash": "pbkdf2:sha256:600000$veE7GXqTPzzPygUD$5dea5b933e647e8ecce311f38ab205ac505c100ddc93948f655c2c62f2d2234a"
+        }
+    ],
+    "repositories": [
+        {
+            "id": 1,
+            "repo_name": "TestRepo",
+            "repo_path": "d:\\v_labs _imporatant_file\\svn\\test_project",
+            "storage_path": "d:\\v_labs _imporatant_file\\svn\\svn_storage\\TestRepo_beb60628",
+            "created_by": 2,
+            "created_at": "2026-05-19 15:43:02.492379"
+        }
+    ],
+    "commits": [
+        {
+            "id": 1,
+            "repo_id": 1,
+            "revision_number": 0,
+            "commit_message": "Initial Repository Creation",
+            "commit_hash": "2f9e24c64ad46f3f95a7b634dbf1173f0b30e0968dbd217695c23d7cd6989b8a",
+            "committed_by": 2,
+            "committed_at": "2026-05-19 15:43:02.492379"
+        },
+        {
+            "id": 2,
+            "repo_id": 1,
+            "revision_number": 1,
+            "commit_message": "Add test_file.txt with initial content",
+            "commit_hash": "b92f0a114365aa2dc956ad4db5dc1d979fd43c92743c20a88d937246cbda583c",
+            "committed_by": 2,
+            "committed_at": "2026-05-19 15:43:02.529178"
+        },
+        {
+            "id": 3,
+            "repo_id": 1,
+            "revision_number": 2,
+            "commit_message": "Modify test_file.txt with line 3",
+            "commit_hash": "798c5296c1ae5bae2f0cd979ce9ac03e6ca0c59d40d1951d6d20f90f603ca5f2",
+            "committed_by": 2,
+            "committed_at": "2026-05-19 15:43:02.554640"
+        },
+        {
+            "id": 4,
+            "repo_id": 1,
+            "revision_number": 3,
+            "commit_message": "Push clean modification to revision 3",
+            "commit_hash": "fbf93f250afa8e138071d9d43b4bd5fb48b7062f4c7fbef513d6df61167a1c3d",
+            "committed_by": 2,
+            "committed_at": "2026-05-19 15:43:02.639441"
+        }
+    ],
+    "revisions": [
+        {
+            "id": 1,
+            "commit_id": 2,
+            "file_name": "test_file.txt",
+            "old_hash": null,
+            "new_hash": "0fe90a2b175f0d56c430cc7bedcb112cc2d42885b6f50f0e539ef88a8993a0fe",
+            "change_type": "added",
+            "revision_path": "d:\\v_labs _imporatant_file\\svn\\svn_storage\\TestRepo_beb60628\\b92f0a114365aa2dc956ad4db5dc1d979fd43c92743c20a88d937246cbda583c"
+        },
+        {
+            "id": 2,
+            "commit_id": 3,
+            "file_name": "test_file.txt",
+            "old_hash": "0fe90a2b175f0d56c430cc7bedcb112cc2d42885b6f50f0e539ef88a8993a0fe",
+            "new_hash": "1c712001e8464876d0d1aa6e2e367a794f8b31a98cd9180a23ef57afaf0e5640",
+            "change_type": "modified",
+            "revision_path": "d:\\v_labs _imporatant_file\\svn\\svn_storage\\TestRepo_beb60628\\798c5296c1ae5bae2f0cd979ce9ac03e6ca0c59d40d1951d6d20f90f603ca5f2"
+        },
+        {
+            "id": 3,
+            "commit_id": 4,
+            "file_name": "test_file.txt",
+            "old_hash": "1c712001e8464876d0d1aa6e2e367a794f8b31a98cd9180a23ef57afaf0e5640",
+            "new_hash": "3195ab24220940823d010295d5ff43e76f60ee1fc8400a6172008bfef29a1289",
+            "change_type": "modified",
+            "revision_path": "d:\\v_labs _imporatant_file\\svn\\svn_storage\\TestRepo_beb60628\\fbf93f250afa8e138071d9d43b4bd5fb48b7062f4c7fbef513d6df61167a1c3d"
+        }
+    ],
+    "file_changes": [
+        {
+            "id": 1,
+            "revision_id": 1,
+            "old_content": "",
+            "new_content": "Hello SVN Revision 1\nLine 2\n",
+            "diff_output": "\n    <table class=\"diff\" id=\"difflib_chg_to0__top\"\n           cellspacing=\"0\" cellpadding=\"0\" rules=\"groups\" >\n        <colgroup></colgroup> <colgroup></colgroup> <colgroup></colgroup>\n        <colgroup></colgroup> <colgroup></colgroup> <colgroup></colgroup>\n        <thead><tr><th class=\"diff_next\"><br /></th><th colspan=\"2\" class=\"diff_header\">Old Code</th><th class=\"diff_next\"><br /></th><th colspan=\"2\" class=\"diff_header\">New Code</th></tr></thead>\n        <tbody>\n            <tr><td class=\"diff_next\" id=\"difflib_chg_to0__0\"><a href=\"#difflib_chg_to0__top\">t</a></td><td class=\"diff_header\"></td><td nowrap=\"nowrap\"></td><td class=\"diff_next\"><a href=\"#difflib_chg_to0__top\">t</a></td><td class=\"diff_header\" id=\"to0_1\">1</td><td nowrap=\"nowrap\"><span class=\"diff_add\">Hello&nbsp;SVN&nbsp;Revision&nbsp;1</span></td></tr>\n            <tr><td class=\"diff_next\"></td><td class=\"diff_header\"></td><td nowrap=\"nowrap\"></td><td class=\"diff_next\"></td><td class=\"diff_header\" id=\"to0_2\">2</td><td nowrap=\"nowrap\"><span class=\"diff_add\">Line&nbsp;2</span></td></tr>\n        </tbody>\n    </table>"
+        },
+        {
+            "id": 2,
+            "revision_id": 2,
+            "old_content": "Hello SVN Revision 1\nLine 2\n",
+            "new_content": "Hello SVN Revision 1\nLine 2\nLine 3 (Modified)\n",
+            "diff_output": "\n    <table class=\"diff\" id=\"difflib_chg_to1__top\"\n           cellspacing=\"0\" cellpadding=\"0\" rules=\"groups\" >\n        <colgroup></colgroup> <colgroup></colgroup> <colgroup></colgroup>\n        <colgroup></colgroup> <colgroup></colgroup> <colgroup></colgroup>\n        <thead><tr><th class=\"diff_next\"><br /></th><th colspan=\"2\" class=\"diff_header\">Old Code</th><th class=\"diff_next\"><br /></th><th colspan=\"2\" class=\"diff_header\">New Code</th></tr></thead>\n        <tbody>\n            <tr><td class=\"diff_next\" id=\"difflib_chg_to1__0\"><a href=\"#difflib_chg_to1__0\">f</a></td><td class=\"diff_header\" id=\"from1_1\">1</td><td nowrap=\"nowrap\">Hello&nbsp;SVN&nbsp;Revision&nbsp;1</td><td class=\"diff_next\"><a href=\"#difflib_chg_to1__0\">f</a></td><td class=\"diff_header\" id=\"to1_1\">1</td><td nowrap=\"nowrap\">Hello&nbsp;SVN&nbsp;Revision&nbsp;1</td></tr>\n            <tr><td class=\"diff_next\"></td><td class=\"diff_header\" id=\"from1_2\">2</td><td nowrap=\"nowrap\">Line&nbsp;2</td><td class=\"diff_next\"></td><td class=\"diff_header\" id=\"to1_2\">2</td><td nowrap=\"nowrap\">Line&nbsp;2</td></tr>\n            <tr><td class=\"diff_next\"><a href=\"#difflib_chg_to1__top\">t</a></td><td class=\"diff_header\"></td><td nowrap=\"nowrap\"></td><td class=\"diff_next\"><a href=\"#difflib_chg_to1__top\">t</a></td><td class=\"diff_header\" id=\"to1_3\">3</td><td nowrap=\"nowrap\"><span class=\"diff_add\">Line&nbsp;3&nbsp;(Modified)</span></td></tr>\n        </tbody>\n    </table>"
+        },
+        {
+            "id": 3,
+            "revision_id": 3,
+            "old_content": "Hello SVN Revision 1\nLine 2\nLine 3 (Modified)\n",
+            "new_content": "Hello SVN Revision 1\nLine 2\nLine 3 (Modified)\nLine 4 (Clean change)\n",
+            "diff_output": "\n    <table class=\"diff\" id=\"difflib_chg_to2__top\"\n           cellspacing=\"0\" cellpadding=\"0\" rules=\"groups\" >\n        <colgroup></colgroup> <colgroup></colgroup> <colgroup></colgroup>\n        <colgroup></colgroup> <colgroup></colgroup> <colgroup></colgroup>\n        <thead><tr><th class=\"diff_next\"><br /></th><th colspan=\"2\" class=\"diff_header\">Old Code</th><th class=\"diff_next\"><br /></th><th colspan=\"2\" class=\"diff_header\">New Code</th></tr></thead>\n        <tbody>\n            <tr><td class=\"diff_next\" id=\"difflib_chg_to2__0\"><a href=\"#difflib_chg_to2__0\">f</a></td><td class=\"diff_header\" id=\"from2_1\">1</td><td nowrap=\"nowrap\">Hello&nbsp;SVN&nbsp;Revision&nbsp;1</td><td class=\"diff_next\"><a href=\"#difflib_chg_to2__0\">f</a></td><td class=\"diff_header\" id=\"to2_1\">1</td><td nowrap=\"nowrap\">Hello&nbsp;SVN&nbsp;Revision&nbsp;1</td></tr>\n            <tr><td class=\"diff_next\"></td><td class=\"diff_header\" id=\"from2_2\">2</td><td nowrap=\"nowrap\">Line&nbsp;2</td><td class=\"diff_next\"></td><td class=\"diff_header\" id=\"to2_2\">2</td><td nowrap=\"nowrap\">Line&nbsp;2</td></tr>\n            <tr><td class=\"diff_next\"></td><td class=\"diff_header\" id=\"from2_3\">3</td><td nowrap=\"nowrap\">Line&nbsp;3&nbsp;(Modified)</td><td class=\"diff_next\"></td><td class=\"diff_header\" id=\"to2_3\">3</td><td nowrap=\"nowrap\">Line&nbsp;3&nbsp;(Modified)</td></tr>\n            <tr><td class=\"diff_next\"><a href=\"#difflib_chg_to2__top\">t</a></td><td class=\"diff_header\"></td><td nowrap=\"nowrap\"></td><td class=\"diff_next\"><a href=\"#difflib_chg_to2__top\">t</a></td><td class=\"diff_header\" id=\"to2_4\">4</td><td nowrap=\"nowrap\"><span class=\"diff_add\">Line&nbsp;4&nbsp;(Clean&nbsp;change)</span></td></tr>\n        </tbody>\n    </table>"
+        }
+    ],
+    "restore_logs": []
+}

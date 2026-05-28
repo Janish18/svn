@@ -1,0 +1,6 @@
+<<<<<<< mine as my code
+Line 1: LOCAL edited this line!
+=======
+Line 1: SERVER edited this line!
+>>>>>>> theirs as server code
+Line 2: Common base content

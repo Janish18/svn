@@ -1,0 +1,775 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<style>
+    @keyframes spin {
+        0% {
+            transform: rotate(0deg);
+        }
+
+        100% {
+            transform: rotate(360deg);
+        }
+    }
+
+    .pull-step {
+        border-left: 4px solid #555;
+    }
+</style>
+<div class="repo-header glass-panel">
+    <div class="repo-title">
+        <h1>{{ repo.repo_name }}</h1>
+        <div style="display: flex; gap: 10px; align-items: center; margin-top: 5px;">
+            <p class="text-muted" style="margin: 0;">{{ repo.repo_path }}</p>
+            <span class="status-badge"
+                style="background: rgba(59, 130, 246, 0.15); color: #60a5fa; border: 1px solid #3b82f6; font-size: 12px; padding: 2px 8px; border-radius: 12px; font-weight: 600;">
+                <span style="margin-right: 4px;">🌿</span>{{ current_branch }}
+            </span>
+        </div>
+    </div>
+
+    <div class="repo-actions">
+        {% if repo.created_by != session['user_id'] %}
+        <span
+            style="background: rgba(255, 152, 0, 0.2); color: #ff9800; border: 1px solid #ff9800; padding: 6px 12px; border-radius: 6px; font-weight: 600; font-size: 13px; margin-right: 15px;">Read
+            Only (Other User's Repo)</span>
+        {% else %}
+        <select id="branch-select" class="btn"
+            style="background: rgba(255,255,255,0.1); color: #fff; border: 1px solid var(--border); border-radius: 6px; padding: 6px 12px; font-weight: 600; cursor: pointer;"
+            onchange="switchBranch(this.value)">
+            {% for b in branches %}
+            <option value="{{ b }}" {% if b==current_branch %}selected{% endif %} style="color: #333;">{{ b }}</option>
+            {% endfor %}
+        </select>
+        <button class="btn btn-secondary" onclick="openCreateBranchModal()">
+            <span class="icon">➕</span> Branch
+        </button>
+        <button class="btn btn-secondary" onclick="openHistoryModal()">
+            <span class="icon">📜</span> HISTORY
+        </button>
+        <button class="btn btn-action"
+            onclick="window.location.href='{{ url_for('commit_changes', repo_id=repo.id) }}'">
+            <span class="icon">⬆️</span> PUSH
+        </button>
+        <button class="btn btn-action" onclick="openPullWizard()">
+            <span class="icon">⬇️</span> PULL
+        </button>
+        <button class="btn btn-action" style="background: linear-gradient(135deg, #8b5cf6, #a78bfa);"
+            onclick="openMergeWizard()">
+            <span class="icon">🔀</span> MERGE
+        </button>
+        {% endif %}
+
+        {% if repo.created_by == session['user_id'] %}
+        <!-- Delete Repository (hard-delete) -->
+        <button class="btn btn-danger" style="margin-left:10px;"
+            onclick="confirmDelete({{ repo.id }}, '{{ repo.repo_name }}')">
+            <span class="icon">🗑️</span> Delete
+        </button>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Repository Files List -->
+<div class="repo-files-list glass-panel" style="margin-top: 20px; padding: 20px;">
+    <h3 style="margin-top: 0; margin-bottom: 15px; font-size: 18px; display: flex; align-items: center; gap: 8px;">
+        <span class="icon">📁</span> Repository Files
+    </h3>
+    {% if repo_files and repo_files|length > 0 %}
+    <div style="background: rgba(0,0,0,0.2); border-radius: 8px; border: 1px solid var(--border); overflow: hidden;">
+        <div id="file-explorer-container" style="padding: 10px;"></div>
+    </div>
+    {% else %}
+    <div
+        style="padding: 20px; text-align: center; color: var(--text-muted); background: rgba(0,0,0,0.2); border-radius: 8px; border: 1px solid var(--border);">
+        <p style="margin: 0;">No files found in the repository.</p>
+    </div>
+    {% endif %}
+</div>
+
+<!-- Pull Confirmation Modal -->
+<div id="pullModal" class="modal wizard-modal">
+    <div class="modal-content glass-panel" style="max-width: 950px;">
+        <div class="modal-header" style="display: flex; justify-content: space-between; align-items: center;">
+            <h2>Pull Latest Revision (Update)</h2>
+            <div style="display: flex; align-items: center; gap: 10px;">
+                <label style="color: var(--text-muted); font-size: 14px;">Target Revision:</label>
+                <input type="number" id="pull-revision-input" placeholder="Latest" min="1"
+                    style="width: 80px; background: rgba(255,255,255,0.1); color: #fff; border: 1px solid var(--border); border-radius: 6px; padding: 6px 12px; font-weight: 600;">
+                <label style="color: var(--text-muted); font-size: 14px; margin-left: 10px;">Branch:</label>
+                <select id="pull-branch-select" class="btn"
+                    style="background: rgba(255,255,255,0.1); color: #fff; border: 1px solid var(--border); border-radius: 6px; padding: 6px 12px; font-weight: 600; cursor: pointer;">
+                    {% for b in branches %}
+                    <option value="{{ b }}" {% if b==current_branch %}selected{% endif %} style="color: #333;">{{ b }}
+                    </option>
+                    {% endfor %}
+                </select>
+                <button class="btn btn-sm close" onclick="closePullWizard()">&times;</button>
+            </div>
+        </div>
+        <div class="wizard-body">
+            <p id="pull-info-text" style="margin-bottom:15px; font-weight:500;">Checking for incoming changes...</p>
+            <div class="wizard-split-layout" id="pull-split-layout" style="display:none;">
+                <ul id="incoming-changes-list" class="changes-list" style="max-height: 360px; margin-top:0;"></ul>
+                <div id="pull-diff-viewer" class="wizard-diff-viewer"
+                    style="height: 360px; max-height: none; overflow: auto; background: rgba(0,0,0,0.3); border-radius: 6px; padding: 10px; border: 1px solid var(--border);">
+                    <p class="text-muted" style="text-align:center; margin-top:140px;">Select a file to preview incoming
+                        changes.</p>
+                </div>
+            </div>
+
+            <!-- Step-by-step progress visualizer -->
+            <div id="pull-progress-container"
+                style="display: none; margin-top: 15px; padding: 20px; border-radius: 8px; background: rgba(255, 255, 255, 0.02); border: 1px solid var(--border);">
+                <h4 style="margin: 0 0 15px 0; color: #fff; font-size: 16px;">SVN Pull Progress</h4>
+                <div class="pull-steps" style="display: flex; flex-direction: column; gap: 12px;">
+                    <div id="step-connect" class="pull-step"
+                        style="display: flex; align-items: center; justify-content: space-between; padding: 10px 15px; border-radius: 6px; background: rgba(255,255,255,0.03); transition: all 0.3s ease;">
+                        <div style="display: flex; align-items: center; gap: 12px;">
+                            <span class="step-icon" style="font-size: 18px;">⏳</span>
+                            <span class="step-label" style="font-weight: 500;">1. Connect to the repository</span>
+                        </div>
+                        <span class="step-detail text-muted text-small" style="font-style: italic;">Pending...</span>
+                    </div>
+                    <div id="step-check" class="pull-step"
+                        style="display: flex; align-items: center; justify-content: space-between; padding: 10px 15px; border-radius: 6px; background: rgba(255,255,255,0.03); transition: all 0.3s ease;">
+                        <div style="display: flex; align-items: center; gap: 12px;">
+                            <span class="step-icon" style="font-size: 18px;">⏳</span>
+                            <span class="step-label" style="font-weight: 500;">2. Check latest revision</span>
+                        </div>
+                        <span class="step-detail text-muted text-small" style="font-style: italic;">Pending...</span>
+                    </div>
+                    <div id="step-download" class="pull-step"
+                        style="display: flex; align-items: center; justify-content: space-between; padding: 10px 15px; border-radius: 6px; background: rgba(255,255,255,0.03); transition: all 0.3s ease;">
+                        <div style="display: flex; align-items: center; gap: 12px;">
+                            <span class="step-icon" style="font-size: 18px;">⏳</span>
+                            <span class="step-label" style="font-weight: 500;">3. Download changed files</span>
+                        </div>
+                        <span class="step-detail text-muted text-small" style="font-style: italic;">Pending...</span>
+                    </div>
+                    <div id="step-merge" class="pull-step"
+                        style="display: flex; align-items: center; justify-content: space-between; padding: 10px 15px; border-radius: 6px; background: rgba(255,255,255,0.03); transition: all 0.3s ease;">
+                        <div style="display: flex; align-items: center; gap: 12px;">
+                            <span class="step-icon" style="font-size: 18px;">⏳</span>
+                            <span class="step-label" style="font-weight: 500;">4. Merge updates into your local
+                                copy</span>
+                        </div>
+                        <span class="step-detail text-muted text-small" style="font-style: italic;">Pending...</span>
+                    </div>
+                    <div id="step-show" class="pull-step"
+                        style="display: flex; align-items: center; justify-content: space-between; padding: 10px 15px; border-radius: 6px; background: rgba(255,255,255,0.03); transition: all 0.3s ease;">
+                        <div style="display: flex; align-items: center; gap: 12px;">
+                            <span class="step-icon" style="font-size: 18px;">⏳</span>
+                            <span class="step-label" style="font-weight: 500;">5. Show updated files</span>
+                        </div>
+                        <span class="step-detail text-muted text-small" style="font-style: italic;">Pending...</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="wizard-footer">
+            <button class="btn btn-secondary" id="pull-cancel-btn" onclick="closePullWizard()">Cancel</button>
+            <button class="btn btn-action" id="pull-now-btn" style="display:none;" onclick="executePull()">PULL
+                NOW</button>
+        </div>
+    </div>
+</div>
+
+<!-- Create Branch Modal -->
+<div id="createBranchModal" class="modal">
+    <div class="modal-content glass-panel" style="max-width: 400px;">
+        <div class="modal-header">
+            <h2>Create New Branch</h2>
+            <button class="btn btn-sm close" onclick="closeCreateBranchModal()">&times;</button>
+        </div>
+        <div class="wizard-body" style="padding: 20px;">
+            <div class="form-group">
+                <label>Branch Name</label>
+                <input type="text" id="new_branch_name" class="form-control" placeholder="e.g. feature/login"
+                    style="width: 100%; box-sizing: border-box; padding: 10px; border-radius: 6px; background: rgba(0,0,0,0.2); color: white; border: 1px solid var(--border);">
+            </div>
+            <button class="btn btn-primary" style="width: 100%; margin-top: 15px;"
+                onclick="executeCreateBranch()">Create Branch</button>
+        </div>
+    </div>
+</div>
+
+<!-- Merge Wizard Modal -->
+<div id="mergeWizardModal" class="modal wizard-modal">
+    <div class="modal-content glass-panel" style="max-width: 500px;">
+        <div class="wizard-header">
+            <h2>Merge Branches</h2>
+        </div>
+        <div class="wizard-body">
+            <div style="display: flex; flex-direction: column; gap: 15px;">
+                <p class="text-muted text-small">Merge changes from a source branch into a target branch directly on the
+                    server.</p>
+
+                <div class="form-group">
+                    <label>Source Branch (Feature)</label>
+                    <select id="merge-source-select" class="btn"
+                        style="width:100%; background: rgba(255,255,255,0.1); color: #fff; border: 1px solid var(--border); border-radius: 6px; padding: 8px;">
+                        {% for b in branches %}
+                        <option value="{{ b }}" style="color: #333;">{{ b }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div style="text-align:center; font-size: 24px; color: var(--text-muted);">⬇️</div>
+
+                <div class="form-group">
+                    <label>Target Branch (Destination)</label>
+                    <select id="merge-target-select" class="btn"
+                        style="width:100%; background: rgba(255,255,255,0.1); color: #fff; border: 1px solid var(--border); border-radius: 6px; padding: 8px;">
+                        {% for b in branches %}
+                        <option value="{{ b }}" {% if b==current_branch %}selected{% endif %} style="color: #333;">{{ b
+                            }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div id="merge-error-container"
+                    style="display:none; padding: 12px; background: rgba(239,68,68,0.1); border: 1px solid rgba(239,68,68,0.3); border-radius: 6px; color: #fca5a5; font-size: 0.9em; line-height: 1.5;">
+                </div>
+            </div>
+        </div>
+        <div class="wizard-footer">
+            <button class="btn btn-secondary" onclick="closeMergeWizard()">Cancel</button>
+            <button class="btn btn-action" style="background: linear-gradient(135deg, #8b5cf6, #a78bfa);"
+                onclick="executeMerge()">Merge Branches</button>
+        </div>
+    </div>
+</div>
+
+<!-- History Modal -->
+<div id="historyModal" class="modal wizard-modal">
+    <div class="modal-content glass-panel" style="max-width: 650px;">
+        <div class="modal-header"
+            style="display: flex; justify-content: space-between; align-items: center; padding-bottom: 10px; border-bottom: 1px solid rgba(255,255,255,0.1);">
+            <h2 style="margin: 0;"><span class="icon">📜</span> Version History</h2>
+            <button class="btn btn-sm close" onclick="closeHistoryModal()">&times;</button>
+        </div>
+        <div class="wizard-body" style="padding: 20px; max-height: 450px; overflow-y: auto;">
+            <div id="history-list-container">
+                <p class="text-muted text-center">Loading history...</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Delete Repository Confirmation Modal -->
+<div id="deleteRepoModal" class="modal wizard-modal" style="display:none;">
+    <div class="modal-content glass-panel" style="max-width: 450px;">
+        <div class="modal-header" style="display:flex;justify-content:space-between;align-items:center;">
+            <h2>Delete Repository</h2>
+            <button class="btn btn-sm close" onclick="closeDeleteModal()">&#215;</button>
+        </div>
+        <div class="wizard-body" style="padding:20px;">
+            <p class="text-muted">
+                <strong id="deleteRepoName"></strong> will be <strong>permanently removed</strong> from the server,
+                including all its history. This action cannot be undone.
+            </p>
+            <div style="text-align:center; margin-top:20px;">
+                <button class="btn btn-secondary" onclick="closeDeleteModal()">Cancel</button>
+                <button class="btn btn-danger" id="confirmDeleteBtn">Delete forever</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+    const repoId = {{ repo.id }};
+    let pushChangesCount = 0;
+
+    let repoExplorerPath = '';
+    let repoExplorerFiles = [];
+
+    function renderRepoExplorer() {
+        const container = $('#file-explorer-container');
+        container.empty();
+
+        if (repoExplorerFiles.length === 0) return;
+
+        let html = '<ul style="list-style-type: none; padding-left: 0; margin: 0;">';
+
+        if (repoExplorerPath !== '') {
+            html += `
+            <li style="margin: 4px 0; border-bottom: 1px solid rgba(255,255,255,0.05); padding-bottom: 4px;">
+                <div style="display: flex; align-items: center; gap: 8px; font-weight: bold; color: #60a5fa; cursor: pointer; padding: 6px 8px; border-radius: 4px; transition: background 0.2s;" onmouseover="this.style.background='rgba(255,255,255,0.08)'" onmouseout="this.style.background='transparent'" onclick="navRepoUp()">
+                    <span class="icon">⬅️</span> <span>Back</span>
+                </div>
+            </li>`;
+        }
+
+        const currentItems = {};
+        repoExplorerFiles.forEach(fileObj => {
+            const normalizedFile = fileObj.name.replace(/\\/g, '/');
+            if (normalizedFile.startsWith(repoExplorerPath)) {
+                const relativePath = normalizedFile.substring(repoExplorerPath.length);
+                const parts = relativePath.split('/');
+                if (parts[0] === '') return;
+
+                const itemName = parts[0];
+                if (parts.length === 1) {
+                    currentItems[itemName] = { type: 'file', version: fileObj.version };
+                } else {
+                    if (!currentItems[itemName]) {
+                        currentItems[itemName] = { type: 'folder', name: itemName };
+                    }
+                }
+            }
+        });
+
+        const sortedKeys = Object.keys(currentItems).sort((a, b) => {
+            const itemA = currentItems[a];
+            const itemB = currentItems[b];
+            if (itemA.type === 'folder' && itemB.type !== 'folder') return -1;
+            if (itemA.type !== 'folder' && itemB.type === 'folder') return 1;
+            return a.localeCompare(b);
+        });
+
+        sortedKeys.forEach(key => {
+            const item = currentItems[key];
+            if (item.type === 'folder') {
+                html += `
+                <li style="margin: 4px 0; font-family: monospace;">
+                    <div style="display: flex; align-items: center; gap: 8px; font-weight: bold; color: #e5e7eb; cursor: pointer; padding: 6px 8px; border-radius: 4px; transition: background 0.2s;" onmouseover="this.style.background='rgba(255,255,255,0.08)'" onmouseout="this.style.background='transparent'" onclick="navRepoDown('${key.replace(/'/g, "\\'")}')">
+                        <span class="folder-icon" style="font-size: 16px;">📁</span> 
+                        <span>${item.name}</span>
+                    </div>
+                </li>`;
+            } else {
+                let badge = item.version ? `<span class="status-badge" style="background: rgba(139, 92, 246, 0.15); color: #c4b5fd; border: 1px solid #8b5cf6; font-size: 11px; padding: 2px 8px; border-radius: 12px; font-weight: 600; margin-left: auto;">r${item.version}</span>` : '';
+                html += `
+                <li style="padding: 6px 15px 6px 10px; border-bottom: 1px solid rgba(255,255,255,0.03); display: flex; align-items: center; justify-content: space-between; font-family: monospace; transition: background 0.2s;" onmouseover="this.style.background='rgba(255,255,255,0.03)'" onmouseout="this.style.background='transparent'">
+                    <div style="display: flex; align-items: center; gap: 8px;">
+                        <span style="font-size: 16px;" class="text-muted">📄</span> <span style="color: #d1d5db;">${key}</span>
+                    </div>
+                    ${badge}
+                </li>`;
+            }
+        });
+
+        html += '</ul>';
+        container.html(html);
+    }
+
+    function navRepoDown(folderName) {
+        repoExplorerPath += folderName + '/';
+        renderRepoExplorer();
+    }
+
+    function navRepoUp() {
+        if (repoExplorerPath === '') return;
+        const parts = repoExplorerPath.split('/');
+        parts.pop();
+        parts.pop();
+        if (parts.length > 0) {
+            repoExplorerPath = parts.join('/') + '/';
+        } else {
+            repoExplorerPath = '';
+        }
+        renderRepoExplorer();
+    }
+
+    document.addEventListener("DOMContentLoaded", function () {
+        const container = document.getElementById('file-explorer-container');
+        if (!container) return;
+
+        const rawFiles = [
+            {% if repo_files %}
+            {% for file in repo_files %}
+    { "name": "{{ file.name|replace('\\\\', '\\\\\\\\')|replace('\\"', '\\\\\\"') }}", "version": "{{ file.version }}" } {% if not loop.last %}, {% endif %}
+    {% endfor %}
+    {% endif %}
+        ];
+
+    if (rawFiles.length > 0) {
+        repoExplorerFiles = rawFiles;
+        repoExplorerPath = '';
+        renderRepoExplorer();
+    }
+    });
+
+    function openPullWizard() {
+        $('#pullModal').fadeIn();
+        clearPullWizard();
+        $('#pull-info-text').text('Select the branch you want to pull from, then click PULL NOW.');
+    }
+
+    function openMergeWizard() {
+        $('#mergeWizardModal').fadeIn();
+    }
+
+    function closeMergeWizard() {
+        $('#mergeWizardModal').fadeOut();
+        $('#merge-error-container').hide();
+    }
+
+    function executeMerge() {
+        $('#merge-error-container').hide();
+        const sourceBranch = $('#merge-source-select').val();
+        const targetBranch = $('#merge-target-select').val();
+
+        if (sourceBranch === targetBranch) {
+            showToast('Source and Target branches must be different', 'error');
+            return;
+        }
+
+        showLoader(`Merging ${sourceBranch} into ${targetBranch}...`);
+
+        $.ajax({
+            url: '/merge_branch',
+            method: 'POST',
+            contentType: 'application/json',
+            data: JSON.stringify({
+                repo_id: {{ repo.id }},
+            source_branch: sourceBranch,
+            target_branch: targetBranch
+            }),
+    success: function(res) {
+        hideLoader();
+        if (res.success) {
+            showToast(res.message, 'success');
+            setTimeout(() => window.location.reload(), 1500);
+        } else if (res.status === 'merge_conflict') {
+            const conflictList = res.conflicts ? "<ul style='margin: 8px 0 0 20px; padding: 0;'><li>" + res.conflicts.join("</li><li>") + "</li></ul>" : "";
+            $('#merge-error-container').html('<strong>⚠️ ' + res.message + '</strong>' + conflictList).slideDown();
+        } else {
+            showToast(res.message, 'error');
+        }
+    },
+    error: function() {
+        hideLoader();
+        showToast('An error occurred during merge.', 'error');
+    }
+        });
+    }
+
+    // --------------------------------------------------------------
+    // Delete Repository UI helpers
+    // --------------------------------------------------------------
+    // Open the modal asking the user to confirm deletion
+    function confirmDelete(repoId, repoName) {
+        document.getElementById('deleteRepoName').textContent = repoName;
+        document.getElementById('confirmDeleteBtn').onclick = () => executeDelete(repoId);
+        $('#deleteRepoModal').fadeIn();
+    }
+
+    // Close the modal without doing anything
+    function closeDeleteModal() {
+        $('#deleteRepoModal').fadeOut();
+    }
+
+    // Send the AJAX request that actually deletes the repo
+    function executeDelete(repoId) {
+        closeDeleteModal();
+        showLoader('Deleting repository...', true);
+        $.ajax({
+            url: '/delete_repo',
+            method: 'POST',
+            contentType: 'application/json',
+            data: JSON.stringify({ repo_id: repoId }),
+            success: function (res) {
+                hideLoader();
+                if (res.success) {
+                    showToast(res.message, 'success');
+                    // Redirect back to the dashboard after a short pause
+                    setTimeout(() => { window.location.href = "{{ url_for('dashboard') }}"; }, 1200);
+                } else {
+                    showToast(res.message, 'error');
+                }
+            },
+            error: function (xhr) {
+                hideLoader();
+                const msg = xhr.responseJSON?.message || 'Unexpected error';
+                showToast(msg, 'error');
+            }
+        });
+    }
+
+    function clearPullWizard() {
+        $('#pull-split-layout').hide();
+        $('#pull-progress-container').hide();
+        $('#pull-now-btn').show();
+        $('#pull-cancel-btn').prop('disabled', false).show();
+        $('#pull-info-text').show();
+        $('#incoming-changes-list').empty();
+        $('#pull-diff-viewer').html('<p class="text-muted" style="text-align:center; margin-top:140px;">Select a file to preview incoming changes.</p>');
+        updateStepStatus('step-connect', 'pending');
+        updateStepStatus('step-check', 'pending');
+        updateStepStatus('step-download', 'pending');
+        updateStepStatus('step-merge', 'pending');
+        updateStepStatus('step-show', 'pending');
+    }
+
+    function closePullWizard() {
+        $('#pullModal').fadeOut();
+        clearPullWizard();
+    }
+
+    function showIncomingDiff(file, elem) {
+        $('.clickable-change-item').removeClass('active');
+        if (elem) {
+            $(elem).addClass('active');
+        }
+        $('#pull-diff-viewer').html('<p class="text-muted" style="text-align:center; margin-top:140px;">Loading diff...</p>');
+        const targetRev = $('#pull-revision-input').val();
+        let payload = { repo_id: repoId, file: file };
+        if (targetRev) payload.target_revision = parseInt(targetRev);
+
+        $.get('/incoming_diff', payload, function (res) {
+            if (res.success) {
+                $('#pull-diff-viewer').html(res.diff || '<p class="text-muted">No text diff available.</p>');
+            } else {
+                $('#pull-diff-viewer').html('<p class="text-danger">' + res.message + '</p>');
+            }
+        });
+    }
+
+    function updateStepStatus(stepId, status, detailText = "") {
+        const step = $(`#${stepId}`);
+        const icon = step.find('.step-icon');
+        const detail = step.find('.step-detail');
+
+        if (status === 'pending') {
+            step.css({
+                'border-left': '4px solid #555',
+                'background': 'rgba(255, 255, 255, 0.02)',
+                'opacity': '0.6'
+            });
+            icon.text('⏳');
+            detail.text(detailText || 'Pending...').css('color', '#888');
+        } else if (status === 'in-progress') {
+            step.css({
+                'border-left': '4px solid #00bcd4',
+                'background': 'rgba(0, 188, 212, 0.06)',
+                'opacity': '1'
+            });
+            icon.html('<span class="spinner-mini" style="display:inline-block; animation: spin 1.2s linear infinite;">🔄</span>');
+            detail.text(detailText || 'Processing...').css('color', '#00bcd4');
+        } else if (status === 'success') {
+            step.css({
+                'border-left': '4px solid #4caf50',
+                'background': 'rgba(76, 175, 80, 0.06)',
+                'opacity': '1'
+            });
+            icon.text('✅');
+            detail.text(detailText || 'Completed').css('color', '#4caf50');
+        } else if (status === 'conflict') {
+            step.css({
+                'border-left': '4px solid #f44336',
+                'background': 'rgba(244, 67, 54, 0.06)',
+                'opacity': '1'
+            });
+            icon.text('⚠️');
+            detail.text(detailText || 'Conflict detected!').css('color', '#f44336');
+        }
+    }
+
+    function simulateColleaguePush() {
+        showLoader('Simulating colleague push...', true);
+        $.ajax({
+            url: '/simulate_server_update',
+            method: 'POST',
+            contentType: 'application/json',
+            data: JSON.stringify({ repo_id: repoId }),
+            success: function (res) {
+                hideLoader();
+                if (res.success) {
+                    showToast('Colleague successfully pushed an update! Now click PULL.', 'success');
+                } else {
+                    showToast('Failed to simulate update: ' + res.message, 'error');
+                }
+            },
+            error: function () {
+                hideLoader();
+                showToast('Network error simulating update', 'error');
+            }
+        });
+    }
+
+    function executePull() {
+        const targetBranch = $('#pull-branch-select').val() || '{{ current_branch }}';
+        const targetRevision = $('#pull-revision-input').val();
+
+        let payload = { repo_id: repoId, branch_name: targetBranch };
+        if (targetRevision) {
+            payload.target_revision = parseInt(targetRevision);
+        }
+
+        $('#pull-split-layout').hide();
+        $('#pull-info-text').hide();
+        $('#pull-now-btn').hide();
+        $('#pull-cancel-btn').prop('disabled', true);
+        $('#pull-progress-container').fadeIn();
+
+        // Step 1 In Progress
+        updateStepStatus('step-connect', 'in-progress', `Connecting to branch ${targetBranch}...`);
+
+        $.ajax({
+            url: '{{ url_for("pull") }}',
+            method: 'POST',
+            contentType: 'application/json',
+            data: JSON.stringify(payload),
+            success: function (res) {
+                if (res.success) {
+                    // Sequence 1: Connect Complete
+                    setTimeout(() => {
+                        updateStepStatus('step-connect', 'success', 'Connected');
+
+                        // Sequence 2: Check In Progress
+                        updateStepStatus('step-check', 'in-progress', 'Checking latest revision...');
+
+                        setTimeout(() => {
+                            updateStepStatus('step-check', 'success', 'Found new revision');
+
+                            // Sequence 3: Download In Progress
+                            updateStepStatus('step-download', 'in-progress', 'Downloading changed files...');
+
+                            setTimeout(() => {
+                                updateStepStatus('step-download', 'success', res.steps.download.message);
+
+                                // Sequence 4: Merge In Progress
+                                updateStepStatus('step-merge', 'in-progress', 'Merging updates into local copy...');
+
+                                setTimeout(() => {
+                                    updateStepStatus('step-merge', 'success', res.steps.merge.message);
+
+                                    // Sequence 5: Show updated files
+                                    updateStepStatus('step-show', 'in-progress', 'Showing updated files...');
+
+                                    setTimeout(() => {
+                                        updateStepStatus('step-show', 'success', 'Files updated successfully');
+
+                                        if (res.affected_files && res.affected_files.length > 0) {
+                                            let fileListHtml = '<ul style="margin-top:10px; padding-left:15px; font-family:monospace; font-size:13px; color:#ddd; list-style-type:none; border-left: 2px solid #555; margin-left: 10px;">';
+                                            res.affected_files.forEach(f => {
+                                                let color = "#aaa";
+                                                if (f.status === 'U' || f.status === 'M') color = '#4caf50';
+                                                if (f.status === 'A') color = '#00bcd4';
+                                                if (f.status === 'D') color = '#f44336';
+                                                if (f.status === 'C') color = '#ff9800';
+                                                if (f.status === 'G') color = '#8bc34a';
+                                                fileListHtml += `<li><span style="color:${color}; font-weight:bold; margin-right:8px; display:inline-block; width:15px;">${f.status}</span> ${f.file}</li>`;
+                                            });
+                                            fileListHtml += '</ul>';
+
+                                            // Add Legend
+                                            fileListHtml += `
+                                            <div style="margin-top: 15px; margin-left: 10px; padding: 10px 15px; background: rgba(255,255,255,0.05); border-radius: 6px; font-size: 12px; color: #bbb; border-left: 3px solid #555;">
+                                                <strong style="color: #fff; margin-bottom: 5px; display: inline-block;">Status Codes Legend:</strong>
+                                                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 4px;">
+                                                    <div><span style="color:#00bcd4; font-weight:bold; width: 15px; display: inline-block;">A</span> New file</div>
+                                                    <div><span style="color:#4caf50; font-weight:bold; width: 25px; display: inline-block;">U/M</span> File content changed</div>
+                                                    <div><span style="color:#f44336; font-weight:bold; width: 15px; display: inline-block;">D</span> File deleted</div>
+                                                    <div><span style="color:#ff9800; font-weight:bold; width: 15px; display: inline-block;">C</span> Same-line edit conflict</div>
+                                                    <div><span style="color:#8bc34a; font-weight:bold; width: 15px; display: inline-block;">G</span> Auto merge success</div>
+                                                </div>
+                                            </div>
+                                            `;
+
+                                            $('#step-show').after(fileListHtml);
+                                        }
+
+                                        setTimeout(() => {
+                                            showToast(res.message, 'success');
+                                            setTimeout(() => window.location.reload(), 1500);
+                                        }, 800);
+                                    }, 500);
+                                }, 500);
+                            }, 500);
+                        }, 500);
+                    }, 500);
+                } else {
+                    showToast(res.message, 'error');
+                    clearPullWizard();
+                }
+            },
+            error: function (err) {
+                showToast('An unexpected network error occurred.', 'error');
+                clearPullWizard();
+            }
+        });
+    }
+    function openCreateBranchModal() {
+        $('#createBranchModal').fadeIn();
+    }
+    function closeCreateBranchModal() {
+        $('#createBranchModal').fadeOut();
+    }
+    function executeCreateBranch() {
+        const branchName = $('#new_branch_name').val().trim();
+        if (!branchName) return showToast('Please enter a branch name', 'error');
+        showLoader('Creating branch...', true);
+        $.ajax({
+            url: '/create_branch', method: 'POST', contentType: 'application/json',
+            data: JSON.stringify({ repo_id: repoId, branch_name: branchName }),
+            success: function (res) {
+                hideLoader();
+                if (res.success) {
+                    showToast(res.message, 'success');
+                    closeCreateBranchModal();
+                    setTimeout(() => switchBranch(branchName), 1000);
+                }
+                else showToast(res.message, 'error');
+            }
+        });
+    }
+    function switchBranch(branchName) {
+        if (branchName === '{{ current_branch }}') return;
+        showLoader('Switching branch...', true);
+        $.ajax({
+            url: '/switch_branch', method: 'POST', contentType: 'application/json',
+            data: JSON.stringify({ repo_id: repoId, branch_name: branchName }),
+            success: function (res) {
+                hideLoader();
+                if (res.success) { showToast(res.message, 'success'); setTimeout(() => window.location.reload(), 1000); }
+                else { showToast(res.message, 'error'); $('#branch-select').val('{{ current_branch }}'); }
+            }
+        });
+    }
+
+    function openHistoryModal() {
+        $('#historyModal').fadeIn();
+        $('#history-list-container').html('<p class="text-muted text-center">Loading history...</p>');
+        $.get(`/history/${repoId}`, function (res) {
+            if (res.success) {
+                if (res.commits.length === 0) {
+                    $('#history-list-container').html('<p class="text-muted text-center">No version history found.</p>');
+                } else {
+                    let textOutput = '';
+                    res.commits.forEach(c => {
+                        // Filter commits for the current branch to avoid confusion
+                        if (c.branch_name !== '{{ current_branch }}') return;
+
+                        let dateObj = c.committed_at ? new Date(c.committed_at) : new Date();
+                        let dateStr = dateObj.toISOString().split('T')[0];
+                        let user = c.username || 'unknown';
+
+                        textOutput += `r${c.revision_number} | ${user} | ${dateStr}\n`;
+                        textOutput += `${c.commit_message || 'No message provided'}\n`;
+                        textOutput += `--------------------\n`;
+                    });
+
+                    if (!textOutput) {
+                        $('#history-list-container').html('<p class="text-muted text-center">No version history found for this branch.</p>');
+                    } else {
+                        $('#history-list-container').html(`<pre style="font-family: Consolas, monospace; color: #e5e7eb; background: #111827; padding: 15px; border-radius: 6px; border: 1px solid #374151; overflow-x: auto; white-space: pre-wrap; font-size: 14px; line-height: 1.5;">${textOutput}</pre>`);
+                    }
+                }
+            } else {
+                $('#history-list-container').html('<p class="text-danger text-center">Failed to load history.</p>');
+            }
+        });
+    }
+
+    function closeHistoryModal() {
+        $('#historyModal').fadeOut();
+    }
+
+</script>
+{% endblock %}

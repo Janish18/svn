@@ -1,0 +1,283 @@
+{% extends 'base.html' %}
+
+{% block head %}
+<title>Resolve Push Conflicts - {{ repo.repo_name }}</title>
+<style>
+    .resolve-layout {
+        display: grid;
+        grid-template-columns: 280px 1fr;
+        gap: 20px;
+        margin-top: 20px;
+        min-height: calc(100vh - 180px);
+    }
+
+    .sidebar-panel {
+        padding: 20px;
+        display: flex;
+        flex-direction: column;
+        gap: 15px;
+    }
+
+    .sidebar-title {
+        font-size: 16px;
+        font-weight: 700;
+        color: #fff;
+        border-bottom: 1px solid var(--border);
+        padding-bottom: 10px;
+        margin-bottom: 5px;
+    }
+
+    .file-list {
+        list-style: none;
+        padding: 0;
+        margin: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+    }
+
+    .file-item {
+        padding: 10px 15px;
+        background: rgba(255, 255, 255, 0.03);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        cursor: pointer;
+        color: #ccc;
+        font-weight: 500;
+        transition: all 0.2s ease;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+    }
+
+    .file-item:hover,
+    .file-item.active {
+        background: rgba(255, 255, 255, 0.08);
+        border-color: var(--accent-red);
+        color: #fff;
+    }
+
+    .file-item.active {
+        box-shadow: 0 0 10px rgba(239, 68, 68, 0.15);
+    }
+
+    .main-editor-panel {
+        padding: 25px;
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+    }
+
+    .editor-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        border-bottom: 1px solid var(--border);
+        padding-bottom: 15px;
+    }
+
+    .editor-title {
+        font-size: 18px;
+        font-weight: 700;
+        color: #fff;
+        margin: 0;
+    }
+
+    .diff-container {
+        flex-grow: 1;
+        background: rgba(0, 0, 0, 0.3);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        overflow: auto;
+        padding: 15px;
+        min-height: 380px;
+    }
+
+    .resolution-footer {
+        display: flex;
+        justify-content: center;
+        gap: 20px;
+        border-top: 1px solid var(--border);
+        padding-top: 20px;
+        margin-top: 10px;
+    }
+
+    .btn-resolve {
+        padding: 12px 24px;
+        font-size: 14px;
+        font-weight: 700;
+        border-radius: 6px;
+        cursor: pointer;
+        border: none;
+        transition: all 0.2s ease;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .btn-accept-mine {
+        background: linear-gradient(135deg, var(--accent-green), #10b981);
+        color: #fff;
+    }
+
+    .btn-accept-mine:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 5px 15px rgba(16, 185, 129, 0.3);
+    }
+
+    .btn-accept-theirs {
+        background: linear-gradient(135deg, var(--accent-blue), #3b82f6);
+        color: #fff;
+    }
+
+    .btn-accept-theirs:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 5px 15px rgba(59, 130, 246, 0.3);
+    }
+
+    .conflict-badge {
+        background: rgba(239, 68, 68, 0.2);
+        color: var(--accent-red);
+        border: 1px solid rgba(239, 68, 68, 0.4);
+        padding: 2px 6px;
+        font-size: 11px;
+        border-radius: 4px;
+        text-transform: uppercase;
+        font-weight: 700;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid" style="max-width: 1400px; padding: 0 20px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-top:20px;">
+        <div>
+            <h1 class="page-title" style="margin-bottom:5px;">Resolve Push Conflicts</h1>
+            <p class="text-muted">Repository: <strong>{{ repo.repo_name }}</strong></p>
+        </div>
+        <a href="{{ url_for('repository', repo_id=repo.id) }}" class="btn btn-secondary">
+            ← Back to Dashboard
+        </a>
+    </div>
+
+    <div class="resolve-layout">
+        <!-- Sidebar: List of Conflicts -->
+        <div class="glass-panel sidebar-panel">
+            <div class="sidebar-title">Conflicting Files</div>
+            <ul class="file-list">
+                {% for file in conflicts %}
+                <li class="file-item {% if loop.first %}active{% endif %}" onclick="selectFile('{{ file }}', this)">
+                    <span style="font-size: 16px;">📄</span>
+                    <span style="flex-grow: 1; word-break: break-all;">{{ file }}</span>
+                    <span class="conflict-badge">Conflict</span>
+                </li>
+                {% endfor %}
+            </ul>
+        </div>
+
+        <!-- Main Workspace Panel -->
+        <div class="glass-panel main-editor-panel">
+            <div class="editor-header">
+                <div>
+                    <h2 class="editor-title" id="current-filename">Loading file...</h2>
+                    <p class="text-muted text-small" style="margin: 5px 0 0 0;">Compare changes and choose which version
+                        to keep.</p>
+                </div>
+            </div>
+
+            <!-- Diff Content View -->
+            <div class="diff-container" id="diff-viewer">
+                <p class="text-muted" style="text-align:center; margin-top:140px;">Select a file to compare conflicts.
+                </p>
+            </div>
+
+            <!-- Resolution Controls -->
+            <div class="resolution-footer">
+                <button class="btn-resolve btn-accept-mine" onclick="submitResolution('mine')">
+                    <span>✔️</span> Keep My Version (Local Changes)
+                </button>
+                <button class="btn-resolve btn-accept-theirs" onclick="submitResolution('theirs')">
+                    <span>💾</span> Accept Server Version (Theirs)
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    const repoId = {{ repo.id }};
+    let activeFile = "";
+
+    $(document).ready(function () {
+        // Auto-select the first active file
+        const firstItem = $('.file-item.active');
+        if (firstItem.length > 0) {
+            firstItem.click();
+        }
+    });
+
+    function selectFile(file, element) {
+        activeFile = file;
+        $('.file-item').removeClass('active');
+        $(element).addClass('active');
+        $('#current-filename').text(file);
+
+        $('#diff-viewer').html('<p class="text-muted" style="text-align:center; margin-top:140px;">Generating side-by-side diff...</p>');
+
+        $.get('/incoming_diff', { repo_id: repoId, file: file }, function (res) {
+            if (res.success) {
+                $('#diff-viewer').html(res.diff || '<p class="text-muted" style="text-align:center;">No difference detected.</p>');
+            } else {
+                $('#diff-viewer').html(`<p class="text-danger" style="text-align:center;">Failed to load diff: ${res.message}</p>`);
+            }
+        });
+    }
+
+    function submitResolution(choice) {
+        if (!activeFile) return;
+
+        let confirmMsg = choice === 'mine'
+            ? "Are you sure you want to ACCEPT your local version? This will push your local version of the file as the new revision."
+            : "Are you sure you want to ACCEPT the server's version? This will discard your local changes and update the file to the latest server copy.";
+
+        if (!confirm(confirmMsg)) return;
+
+        showLoader('Applying resolution...', true);
+
+        $.ajax({
+            url: '/save_push_resolution',
+            method: 'POST',
+            contentType: 'application/json',
+            data: JSON.stringify({
+                repo_id: repoId,
+                file: activeFile,
+                choice: choice
+            }),
+            success: function (res) {
+                hideLoader();
+                if (res.success) {
+                    showToast(res.message, 'success');
+                    if (res.all_resolved) {
+                        setTimeout(() => {
+                            window.location.href = `/repository/${repoId}`;
+                        }, 1200);
+                    } else {
+                        // Reload page to update the list of remaining conflicts
+                        setTimeout(() => {
+                            window.location.reload();
+                        }, 1000);
+                    }
+                } else {
+                    showToast(res.message, 'error');
+                }
+            },
+            error: function () {
+                hideLoader();
+                showToast('Failed to connect to the server.', 'error');
+            }
+        });
+    }
+</script>
+{% endblock %}

@@ -1,0 +1,289 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="repo-header glass-panel">
+    <div class="repo-title">
+        <h1>{{ repo.repo_name }}</h1>
+        <p class="text-muted">{{ repo.repo_path }}</p>
+    </div>
+    
+    <div class="repo-actions">
+        <button class="btn btn-action" onclick="openPushWizard()">
+            <span class="icon">⬆️</span> PUSH
+        </button>
+        <button class="btn btn-action" onclick="openPullWizard()">
+            <span class="icon">⬇️</span> PULL
+        </button>
+        <button class="btn btn-secondary" onclick="scanFiles()">
+            <span class="icon">🔍</span> SCAN FILES
+        </button>
+    </div>
+</div>
+
+<div class="repo-layout">
+    <div class="history-section glass-panel">
+        <h2>Revision History</h2>
+        <div class="timeline">
+            {% for commit in commits %}
+            <div class="timeline-item">
+                <div class="timeline-marker"></div>
+                <div class="timeline-content">
+                    <div class="commit-header">
+                        <h4>Revision {{ commit.revision_number }}</h4>
+                        <span class="text-small text-muted">{{ commit.committed_at.strftime('%Y-%m-%d %H:%M') }}</span>
+                    </div>
+                    <p>{{ commit.commit_message }}</p>
+                    <div class="commit-actions">
+                        <button class="btn btn-sm" onclick="compareRevision({{ commit.id }})">COMPARE</button>
+                        <button class="btn btn-sm btn-danger" onclick="restoreRevision({{ commit.revision_number }})">RESTORE</button>
+                    </div>
+                </div>
+            </div>
+            {% else %}
+            <p>No commits yet.</p>
+            {% endfor %}
+        </div>
+    </div>
+    
+    <div class="diff-section glass-panel" id="diffViewer" style="display:none;">
+        <div class="diff-header">
+            <h2>Diff Viewer</h2>
+            <button class="btn btn-sm close-diff" onclick="$('#diffViewer').hide()">&times;</button>
+        </div>
+        <div id="diffContent" class="diff-content"></div>
+    </div>
+</div>
+
+<!-- Push Wizard Modal -->
+<div id="pushWizardModal" class="modal wizard-modal">
+    <div class="modal-content glass-panel">
+        <div class="wizard-header">
+            <h2>Push Changes</h2>
+            <div class="wizard-steps">
+                <div class="step active" id="pw-step-1">1. Scan</div>
+                <div class="step" id="pw-step-2">2. Review</div>
+                <div class="step" id="pw-step-3">3. Commit</div>
+            </div>
+        </div>
+        <div class="wizard-body">
+            <!-- Step 1 -->
+            <div id="pw-content-1" class="wizard-step-content active">
+                <p>Scanning working directory for changes...</p>
+                <div class="spinner"></div>
+            </div>
+            <!-- Step 2 -->
+            <div id="pw-content-2" class="wizard-step-content" style="display:none;">
+                <p>The following changes were detected:</p>
+                <ul id="detected-changes-list" class="changes-list"></ul>
+            </div>
+            <!-- Step 3 -->
+            <div id="pw-content-3" class="wizard-step-content" style="display:none;">
+                <div class="form-group">
+                    <label>Commit Message</label>
+                    <textarea id="commit_message" rows="4" placeholder="Describe your changes..."></textarea>
+                </div>
+            </div>
+        </div>
+        <div class="wizard-footer">
+            <button class="btn btn-secondary" onclick="closePushWizard()">Cancel</button>
+            <button class="btn btn-primary" id="pw-next-btn" style="display:none;" onclick="nextPushWizard()">Next</button>
+            <button class="btn btn-success" id="pw-push-btn" style="display:none;" onclick="executePush()">Push to Repository</button>
+        </div>
+    </div>
+</div>
+
+<!-- Pull Confirmation Modal -->
+<div id="pullModal" class="modal">
+    <div class="modal-content glass-panel">
+        <h2>Pull Latest Revision</h2>
+        <p class="text-warning">Warning: This will overwrite your current working directory with the latest repository snapshot. Uncommitted changes will be lost.</p>
+        <div style="margin-top:20px; display:flex; justify-content:flex-end; gap:10px;">
+            <button class="btn btn-secondary" onclick="$('#pullModal').fadeOut()">Cancel</button>
+            <button class="btn btn-action" onclick="executePull()">PULL NOW</button>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+    const repoId = {{ repo.id }};
+    let pushWizardStep = 1;
+    let pushChangesCount = 0;
+    
+    function openPushWizard() {
+        $('#pushWizardModal').fadeIn();
+        pushWizardStep = 1;
+        updatePushWizardUI();
+        
+        // Auto trigger scan
+        $.get('{{ url_for("get_scan_changes") }}', {repo_id: repoId}, function(res) {
+            if(res.success) {
+                const list = $('#detected-changes-list');
+                list.empty();
+                pushChangesCount = res.changes.length;
+                
+                if (pushChangesCount === 0) {
+                    list.append('<li><span class="text-muted">No changes detected.</span></li>');
+                    $('#pw-next-btn').hide();
+                } else {
+                    res.changes.forEach(c => {
+                        list.append(`<li><span class="status-badge ${c.color}">${c.status}</span> ${c.file}</li>`);
+                    });
+                    $('#pw-next-btn').show();
+                }
+                
+                // Move to step 2 automatically when scan is done
+                pushWizardStep = 2;
+                updatePushWizardUI();
+            }
+        });
+    }
+    
+    function nextPushWizard() {
+        if(pushWizardStep < 3) {
+            pushWizardStep++;
+            updatePushWizardUI();
+        }
+    }
+    
+    function updatePushWizardUI() {
+        $('.wizard-steps .step').removeClass('active');
+        $(`#pw-step-${pushWizardStep}`).addClass('active');
+        
+        $('.wizard-step-content').hide();
+        $(`#pw-content-${pushWizardStep}`).show();
+        
+        if(pushWizardStep === 1) {
+            $('#pw-next-btn').hide();
+            $('#pw-push-btn').hide();
+        } else if(pushWizardStep === 2) {
+            $('#pw-push-btn').hide();
+            if(pushChangesCount > 0) $('#pw-next-btn').show();
+        } else if(pushWizardStep === 3) {
+            $('#pw-next-btn').hide();
+            $('#pw-push-btn').show();
+        }
+    }
+    
+    function closePushWizard() {
+        $('#pushWizardModal').fadeOut();
+    }
+    
+    function executePush() {
+        const msg = $('#commit_message').val();
+        if(!msg) {
+            showToast('Please enter a commit message', 'error');
+            return;
+        }
+        
+        closePushWizard();
+        showLoader('Pushing changes to repository...', true);
+        
+        $.ajax({
+            url: '{{ url_for("push") }}',
+            method: 'POST',
+            contentType: 'application/json',
+            data: JSON.stringify({repo_id: repoId, commit_message: msg}),
+            success: function(res) {
+                if(res.success) {
+                    simulateProgress(() => {
+                        hideLoader();
+                        showToast(res.message, 'success');
+                        setTimeout(() => window.location.reload(), 1000);
+                    });
+                } else {
+                    hideLoader();
+                    showToast(res.message, 'error');
+                }
+            }
+        });
+    }
+    
+    function openPullWizard() {
+        $('#pullModal').fadeIn();
+    }
+    
+    function executePull() {
+        $('#pullModal').fadeOut();
+        showLoader('Pulling latest revision...', true);
+        
+        $.ajax({
+            url: '{{ url_for("pull") }}',
+            method: 'POST',
+            contentType: 'application/json',
+            data: JSON.stringify({repo_id: repoId}),
+            success: function(res) {
+                if(res.success) {
+                    simulateProgress(() => {
+                        hideLoader();
+                        showToast(res.message, 'success');
+                    });
+                } else {
+                    hideLoader();
+                    showToast(res.message, 'error');
+                }
+            }
+        });
+    }
+    
+    function restoreRevision(rev) {
+        if(confirm(`Are you sure you want to restore Revision ${rev}? This will discard current uncommitted changes.`)) {
+            showLoader(`Restoring Revision ${rev}...`, true);
+            $.ajax({
+                url: '{{ url_for("restore_revision") }}',
+                method: 'POST',
+                contentType: 'application/json',
+                data: JSON.stringify({repo_id: repoId, revision_number: rev}),
+                success: function(res) {
+                    if(res.success) {
+                        simulateProgress(() => {
+                            hideLoader();
+                            showToast(res.message, 'success');
+                        });
+                    } else {
+                        hideLoader();
+                        showToast(res.message, 'error');
+                    }
+                }
+            });
+        }
+    }
+    
+    function compareRevision(commitId) {
+        showLoader('Generating diff...');
+        $.get(`/compare/${commitId}`, function(res) {
+            hideLoader();
+            if(res.success) {
+                $('#diffViewer').show();
+                let html = '';
+                res.changes.forEach(c => {
+                    html += `<h3>${c.file_name} <span class="badge ${c.change_type}">${c.change_type}</span></h3>`;
+                    if(c.diff_output) {
+                        html += c.diff_output;
+                    } else {
+                        html += '<p class="text-muted">No text diff available (binary or empty file).</p>';
+                    }
+                });
+                $('#diffContent').html(html);
+            }
+        });
+    }
+    
+    function scanFiles() {
+        showLoader('Scanning files...');
+        $.get('{{ url_for("get_scan_changes") }}', {repo_id: repoId}, function(res) {
+            hideLoader();
+            if(res.success) {
+                if(res.changes.length > 0) {
+                    showToast(`Found ${res.changes.length} changed files`, 'success');
+                    openPushWizard(); // Open wizard to show them
+                } else {
+                    showToast('Working tree is clean', 'info');
+                }
+            }
+        });
+    }
+</script>
+{% endblock %}

@@ -1,0 +1,32 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="repo-header glass-panel">
+    <div class="repo-title">
+        <h1>Comparison: {{ file_name }}</h1>
+        <p class="text-muted">
+            Repository: {{ repo.repo_name }} &nbsp;|&nbsp; 
+            Status: 
+            {% if status == 'Added' %}
+                <span class="status-badge green">Added</span>
+            {% elif status == 'Deleted' %}
+                <span class="status-badge red">Deleted</span>
+            {% else %}
+                <span class="status-badge orange">Modified</span>
+            {% endif %}
+        </p>
+    </div>
+    
+    <div class="repo-actions">
+        <button class="btn btn-secondary" onclick="window.close()">
+            Close Tab
+        </button>
+    </div>
+</div>
+
+<div class="glass-panel" style="margin-top: 20px; padding: 20px;">
+    <div class="diff-content-wrapper" style="overflow-x: auto; background: rgba(0,0,0,0.3); border-radius: 6px; padding: 15px; border: 1px solid var(--border);">
+        {{ diff_html | safe }}
+    </div>
+</div>
+{% endblock %}
